@@ -1,104 +1,98 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <math.h>
 #include <time.h>
 
 #define WIDTH 50
 #define HEIGHT 50
 #define TOLERANCE 1e-6
 
-void initialize(double **Temperature) ; 
-void compute(double **Temperature, double **Temperature_previous, int *iteration, double *worst_dt) ; 
-void save_matrix(double **Temperature_previous) ; 
+void initialize(double **Temperature);
+void compute(double **Temperature, double **Temperature_previous,
+             int *iteration, double *worst_dt);
+void save_matrix(double **Temperature_previous);
 
 int main() {
 
-    int i, j;
-    double **Temperature, **Temperature_previous;
-    double worst_dt ;
-    int iteration = 1 ; 
-    clock_t start_time, end_time;
-    double execution_time;
-    
-    // Question 1 : Allocation de mémoire pour les matrices Temperature et Temperature_previous
-    // Remplacez XXXXXX par les tailles exactes des matrices.  
-    
-    //Temperature = (double **)malloc((XXXXXX) * sizeof(double *));
-    //Temperature_previous = (double **)malloc((XXXXXX) * sizeof(double *));
-    //for (i = 0; i < XXXXXXX; i++) {
-    //    Temperature[i] = (double *)malloc((XXXXXXX) * sizeof(double));
-    //    Temperature_previous[i] = (double *)malloc((XXXXXX) * sizeof(double));
-    //}
-    
-    start_time = clock();
+  int i, j;
+  double **Temperature, **Temperature_previous;
+  double worst_dt;
+  int iteration = 1;
+  clock_t start_time, end_time;
+  double execution_time;
 
-    initialize(Temperature_previous) ; 
+  // Question 1 : Allocation de mémoire pour les matrices Temperature et
+  // Temperature_previous Remplacez XXXXXX par les tailles exactes des matrices.
 
-    compute(Temperature, Temperature_previous, &iteration, &worst_dt) ; 
+  // Temperature = (double **)malloc((XXXXXX) * sizeof(double *));
+  // Temperature_previous = (double **)malloc((XXXXXX) * sizeof(double *));
+  // for (i = 0; i < XXXXXXX; i++) {
+  //     Temperature[i] = (double *)malloc((XXXXXXX) * sizeof(double));
+  //     Temperature_previous[i] = (double *)malloc((XXXXXX) * sizeof(double));
+  // }
 
-    end_time = clock();
-    execution_time = (double)(end_time - start_time) / CLOCKS_PER_SEC;
+  start_time = clock();
 
-    save_matrix(Temperature_previous) ; 
-    
-    printf("\nMax error at iteration %d was %f\n", iteration-1, worst_dt);
-    //printf("Total time was %f seconds.\n", elapsed_time.tv_sec+elapsed_time.tv_usec);
-    printf("\nTemps d'execution : %.6f secondes\n", execution_time);
+  initialize(Temperature_previous);
 
-    // Question 1 : et ne pas oublier de désallouer les matrices !
-    // A FAIRE
+  compute(Temperature, Temperature_previous, &iteration, &worst_dt);
 
-    return 0;
+  end_time = clock();
+  execution_time = (double)(end_time - start_time) / CLOCKS_PER_SEC;
+
+  save_matrix(Temperature_previous);
+
+  printf("\nMax error at iteration %d was %f\n", iteration - 1, worst_dt);
+  // printf("Total time was %f seconds.\n",
+  // elapsed_time.tv_sec+elapsed_time.tv_usec);
+  printf("\nTemps d'execution : %.6f secondes\n", execution_time);
+
+  // Question 1 : et ne pas oublier de désallouer les matrices !
+  // A FAIRE
+
+  return 0;
 }
 
 void initialize(double **Temperature_previous) {
 
-
-  int i, j ; 
-  // Question 2 : Initialisation des conditions aux bords et de la condition initiale
-  // A FAIRE 
-  
+  int i, j;
+  // Question 2 : Initialisation des conditions aux bords et de la condition
+  // initiale A FAIRE
 }
 
+void compute(double **Temperature, double **Temperature_previous,
+             int *iteration, double *worst_dt) {
 
-void compute(double **Temperature, double **Temperature_previous, int *iteration, double *worst_dt) {
- 
-    double dt ;
-    int i, j ; 
-    
-    *worst_dt = TOLERANCE + 1.0;
-    
-    while (*worst_dt > TOLERANCE && *iteration < 1000) {
-        
-        // Question 3 : Calcul de la nouvelle température à l'aide de la discrétisation du laplacien
-        // A FAIRE 
-        
-        // Question 4 : Calcul du critère d'arrêt et mise à jour des températures
-        *worst_dt = 0.0;
-        
-        // A FAIRE
-        
-        (*iteration)++ ; 
-        
-    }
+  double dt;
+  int i, j;
 
+  *worst_dt = TOLERANCE + 1.0;
+
+  while (*worst_dt > TOLERANCE && *iteration < 1000) {
+
+    // Question 3 : Calcul de la nouvelle température à l'aide de la
+    // discrétisation du laplacien A FAIRE
+
+    // Question 4 : Calcul du critère d'arrêt et mise à jour des températures
+    *worst_dt = 0.0;
+
+    // A FAIRE
+
+    (*iteration)++;
+  }
 }
 
 void save_matrix(double **Temperature_previous) {
 
-   int i,j ; 
-   FILE *file = fopen("temperature.txt", "w") ; 
-   
-   //for (i = 0; i<XXXXXX; i++) {
-   //    for(j = 0; j<XXXXXX; j++) {
-   //       fprintf(file, "%lf ", Temperature_previous[i][j]);    
-   //    }
-   //    fprintf(file,"\n") ; 
-   //}
+  int i, j;
+  FILE *file = fopen("temperature.txt", "w");
 
-   fclose(file) ;
+  // for (i = 0; i<XXXXXX; i++) {
+  //     for(j = 0; j<XXXXXX; j++) {
+  //        fprintf(file, "%lf ", Temperature_previous[i][j]);
+  //     }
+  //     fprintf(file,"\n") ;
+  // }
 
-
+  fclose(file);
 }
-
-
