@@ -5,6 +5,10 @@
 
 #define WIDTH 50
 #define HEIGHT 50
+#define WIDTH_WITH_BORDERS (WIDTH + 2)
+#define HEIGHT_WITH_BORDERS (HEIGHT + 2)
+#define INITIAL_TEMPERATURE 0.0
+#define INITIAL_TEMPERATURE_BORDER 100.0
 #define TOLERANCE 1e-6
 
 void initialize(double **Temperature);
@@ -22,14 +26,15 @@ int main() {
   double execution_time;
 
   // Question 1 : Allocation de mémoire pour les matrices Temperature et
-  // Temperature_previous Remplacez XXXXXX par les tailles exactes des matrices.
 
-  // Temperature = (double **)malloc((XXXXXX) * sizeof(double *));
-  // Temperature_previous = (double **)malloc((XXXXXX) * sizeof(double *));
-  // for (i = 0; i < XXXXXXX; i++) {
-  //     Temperature[i] = (double *)malloc((XXXXXXX) * sizeof(double));
-  //     Temperature_previous[i] = (double *)malloc((XXXXXX) * sizeof(double));
-  // }
+  Temperature = (double **)malloc((HEIGHT_WITH_BORDERS) * sizeof(double *));
+  Temperature_previous =
+      (double **)malloc((HEIGHT_WITH_BORDERS) * sizeof(double *));
+  for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
+    Temperature[i] = (double *)malloc((WIDTH_WITH_BORDERS) * sizeof(double));
+    Temperature_previous[i] =
+        (double *)malloc((WIDTH_WITH_BORDERS) * sizeof(double));
+  }
 
   start_time = clock();
 
@@ -48,7 +53,12 @@ int main() {
   printf("\nTemps d'execution : %.6f secondes\n", execution_time);
 
   // Question 1 : et ne pas oublier de désallouer les matrices !
-  // A FAIRE
+  for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
+    free(Temperature[i]);
+    free(Temperature_previous[i]);
+  }
+  free(Temperature);
+  free(Temperature_previous);
 
   return 0;
 }
