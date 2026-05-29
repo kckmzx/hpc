@@ -5,8 +5,9 @@ program prog_goldbach
    integer :: i, nthreads, unit_out, ios
    integer :: numpair(N/1000) 
    double precision :: t_start, t_end, t_elapsed
-   !character(len=*), parameter :: filename = "scalabilite_static.dat"
-   !logical :: file_exists
+   ! TODO : adapter le nom du fichier selon la stratégie de scheduling utilisée
+   character(len=*), parameter :: filename = "scalabilite_guided.dat"
+   logical :: file_exists
    
    ! Récupération du nombre de threads utilisés
    !$OMP PARALLEL
@@ -19,9 +20,11 @@ program prog_goldbach
    t_start = omp_get_wtime()
    
    ! ================ A FAIRE ===================
+    !$OMP PARALLEL DO SCHEDULE(GUIDED)
    do i = 1000, N, 1000
       numpair(i/1000) = goldbach(i) 
    enddo
+    !$OMP END PARALLEL DO
    ! ============================================
    
    
@@ -33,22 +36,22 @@ program prog_goldbach
    
    ! Sauvegarde dans un fichier (mode append)
    ! On écrit l'en-tête seulement si le fichier n'existe pas encore
-   !inquire(file=filename, exist=file_exists)
+   inquire(file=filename, exist=file_exists)
    
-   !open(newunit=unit_out, file=filename, status="unknown", &
-   !     position="append", action="write", iostat=ios)
-   !if (ios /= 0) then
-   !   write(*,*) "Erreur d'ouverture du fichier ", filename
-   !   stop 1
-   !end if
+   open(newunit=unit_out, file=filename, status="unknown", &
+       position="append", action="write", iostat=ios)
+   if (ios /= 0) then
+     write(*,*) "Erreur d'ouverture du fichier ", filename
+     stop 1
+   end if
    
-   !if (.not. file_exists) then
-   !   write(unit_out,'(A)') "# nthreads   temps(s)"
-   !end if
-   !write(unit_out,'(I8,3X,F12.6)') nthreads, t_elapsed
-   !close(unit_out)
+   if (.not. file_exists) then
+     write(unit_out,'(A)') "# nthreads   temps(s)"
+   end if
+   write(unit_out,'(I8,3X,F12.6)') nthreads, t_elapsed
+   close(unit_out)
    
-   !write(*,'(A,A)') "Résultat ajouté dans : ", filename
+   write(*,'(A,A)') "Résultat ajouté dans : ", filename
    
 contains 
 
