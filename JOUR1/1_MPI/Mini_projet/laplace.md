@@ -5,3 +5,7 @@
 ### Question 1
 
 La taille de ces deux matrices doit être de `WIDTH_WITH_BORDERS x HEIGHT_WITH_BORDERS`, définit tel quel `WIDTH_WITH_BORDERS + 2` et `HEIGHT_WITH_BORDERS + 2`, pour prendre en compte les bords fixes (+1 à gauche et +1 à droite pour la largeur, +1 en haut et +1 en bas pour la hauteur).
+
+### Question 2
+
+Pour les bords, on initialise à `INITIAL_TEMPERATURE_BORDER`, et pour les points intérieurs à `INITIAL_TEMPERATURE`.

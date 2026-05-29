@@ -67,7 +67,19 @@ void initialize(double **Temperature_previous) {
 
   int i, j;
   // Question 2 : Initialisation des conditions aux bords et de la condition
-  // initiale A FAIRE
+
+  // Pour les bords, on initialise à INITIAL_TEMPERATURE_BORDER, et pour les
+  // points intérieurs à INITIAL_TEMPERATURE
+  for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
+    for (j = 0; j < WIDTH_WITH_BORDERS; j++) {
+      if (i == 0 || i == HEIGHT_WITH_BORDERS - 1 || j == 0 ||
+          j == WIDTH_WITH_BORDERS - 1) {
+        Temperature_previous[i][j] = INITIAL_TEMPERATURE_BORDER;
+      } else {
+        Temperature_previous[i][j] = INITIAL_TEMPERATURE;
+      }
+    }
+  }
 }
 
 void compute(double **Temperature, double **Temperature_previous,
