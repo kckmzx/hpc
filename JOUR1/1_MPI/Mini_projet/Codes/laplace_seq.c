@@ -93,12 +93,39 @@ void compute(double **Temperature, double **Temperature_previous,
   while (*worst_dt > TOLERANCE && *iteration < 1000) {
 
     // Question 3 : Calcul de la nouvelle température à l'aide de la
-    // discrétisation du laplacien A FAIRE
+    // discrétisation du laplacien
+
+    // On applique simplement la formule de la discrétisation du laplacien pour
+    // chaque point intérieur
+    for (i = 1; i < HEIGHT_WITH_BORDERS - 1; i++) {
+      for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
+        Temperature[i][j] =
+            0.25 *
+            (Temperature_previous[i + 1][j] + Temperature_previous[i - 1][j] +
+             Temperature_previous[i][j + 1] + Temperature_previous[i][j - 1]);
+      }
+    }
 
     // Question 4 : Calcul du critère d'arrêt et mise à jour des températures
     *worst_dt = 0.0;
 
-    // A FAIRE
+    // On calcule la différence maximale entre les températures actuelles et
+    // précédentes pour déterminer si on a atteint la tolérance
+    for (i = 1; i < HEIGHT_WITH_BORDERS - 1; i++) {
+      for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
+        dt = fabs(Temperature[i][j] - Temperature_previous[i][j]);
+        if (dt > *worst_dt) {
+          *worst_dt = dt;
+        }
+      }
+    }
+
+    // On met à jour les températures précédentes pour la prochaine itération
+    for (i = 1; i < HEIGHT_WITH_BORDERS - 1; i++) {
+      for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
+        Temperature_previous[i][j] = Temperature[i][j];
+      }
+    }
 
     (*iteration)++;
   }
@@ -109,12 +136,12 @@ void save_matrix(double **Temperature_previous) {
   int i, j;
   FILE *file = fopen("temperature.txt", "w");
 
-  // for (i = 0; i<XXXXXX; i++) {
-  //     for(j = 0; j<XXXXXX; j++) {
-  //        fprintf(file, "%lf ", Temperature_previous[i][j]);
-  //     }
-  //     fprintf(file,"\n") ;
-  // }
+  for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
+    for (j = 0; j < WIDTH_WITH_BORDERS; j++) {
+      fprintf(file, "%lf ", Temperature_previous[i][j]);
+    }
+    fprintf(file, "\n");
+  }
 
   fclose(file);
 }

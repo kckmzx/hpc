@@ -9,3 +9,7 @@ La taille de ces deux matrices doit être de `WIDTH_WITH_BORDERS x HEIGHT_WITH_B
 ### Question 2
 
 Pour les bords, on initialise à `INITIAL_TEMPERATURE_BORDER`, et pour les points intérieurs à `INITIAL_TEMPERATURE`.
+
+### Question 4
+
+La condition d'arrêt est que la différence maximale entre les températures actuelles et précédentes soit inférieure à `TOLERANCE`. On s'arrête donc lorsqu'on a atteint la convergence, c'est-à-dire lorsque les températures ne changent plus significativement d'une itération à l'autre.
