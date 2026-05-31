@@ -1,4 +1,5 @@
 #include <math.h>
+#include <mpi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -24,6 +25,12 @@ int main() {
   int iteration = 1;
   clock_t start_time, end_time;
   double execution_time;
+
+  // Question 7 : Initialisation MPI
+  int rank, nb_proc;
+  MPI_Init(NULL, NULL);
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);   // Mon numéro de processus
+  MPI_Comm_size(MPI_COMM_WORLD, &nb_proc); // Nombre total de processus
 
   // Question 1 : Allocation de mémoire pour les matrices Temperature et
 
@@ -59,6 +66,9 @@ int main() {
   }
   free(Temperature);
   free(Temperature_previous);
+
+  // Question 7 : Finalisation MPI
+  MPI_Finalize();
 
   return 0;
 }
