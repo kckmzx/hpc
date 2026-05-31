@@ -29,8 +29,17 @@ int main() {
   // Question 7 : Initialisation MPI
   int rank, nb_proc;
   MPI_Init(NULL, NULL);
-  MPI_Comm_rank(MPI_COMM_WORLD, &rank);   // Mon numéro de processus
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);    // Mon numéro de processus
   MPI_Comm_size(MPI_COMM_WORLD, &nb_proc); // Nombre total de processus
+
+  // Question 9 : Topologie cartésienne 1D (découpage suivant Y)
+  MPI_Comm comm_cart;
+  int dims[1]    = {nb_proc}; // 1 dimension, nb_proc processus dedans
+  int periods[1] = {0};       // pas périodique (pas de wrap-around)
+  int coords[1];
+
+  MPI_Cart_create(MPI_COMM_WORLD, 1, dims, periods, 1, &comm_cart);
+  MPI_Cart_coords(comm_cart, rank, 1, coords); // coords[0] = ma position dans la grille
 
   // Question 1 : Allocation de mémoire pour les matrices Temperature et
 
