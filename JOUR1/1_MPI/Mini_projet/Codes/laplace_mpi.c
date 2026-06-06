@@ -12,10 +12,18 @@
 #define INITIAL_TEMPERATURE_BORDER 100.0
 #define TOLERANCE 1e-6
 
-void initialize(double **Temperature);
+// Question 11 : Calcule le nombre de lignes intérieures pour ce processus
+int local_dim(int rank, int nb_proc) {
+  int base  = HEIGHT / nb_proc; // lignes de base pour chaque processus
+  int reste = HEIGHT % nb_proc; // lignes restantes à distribuer
+  // Les 'reste' premiers processus reçoivent une ligne de plus
+  return (rank < reste) ? base + 1 : base;
+}
+
+void initialize(double **Temperature_previous, int local_height, int rank, int nb_proc);
 void compute(double **Temperature, double **Temperature_previous,
-             int *iteration, double *worst_dt);
-void save_matrix(double **Temperature_previous);
+             int *iteration, double *worst_dt, int local_height);
+void save_matrix(double **Temperature_previous, int local_height);
 
 int main() {
 
@@ -23,8 +31,6 @@ int main() {
   double **Temperature, **Temperature_previous;
   double worst_dt;
   int iteration = 1;
-  clock_t start_time, end_time;
-  double execution_time;
 
   // Question 7 : Initialisation MPI
   int rank, nb_proc;
@@ -34,42 +40,48 @@ int main() {
 
   // Question 9 : Topologie cartésienne 1D (découpage suivant Y)
   MPI_Comm comm_cart;
-  int dims[1]    = {nb_proc}; // 1 dimension, nb_proc processus dedans
-  int periods[1] = {0};       // pas périodique (pas de wrap-around)
+  int dims[1]    = {nb_proc};
+  int periods[1] = {0};       // pas périodique
   int coords[1];
 
   MPI_Cart_create(MPI_COMM_WORLD, 1, dims, periods, 1, &comm_cart);
-  MPI_Cart_coords(comm_cart, rank, 1, coords); // coords[0] = ma position dans la grille
+  MPI_Cart_coords(comm_cart, rank, 1, coords);
 
-  // Question 1 : Allocation de mémoire pour les matrices Temperature et
+  // Question 10 : Définition des voisins nord et sud
+  int voisin_nord, voisin_sud;
+  MPI_Cart_shift(comm_cart, 0, 1, &voisin_nord, &voisin_sud);
 
-  Temperature = (double **)malloc((HEIGHT_WITH_BORDERS) * sizeof(double *));
-  Temperature_previous =
-      (double **)malloc((HEIGHT_WITH_BORDERS) * sizeof(double *));
-  for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
-    Temperature[i] = (double *)malloc((WIDTH_WITH_BORDERS) * sizeof(double));
-    Temperature_previous[i] =
-        (double *)malloc((WIDTH_WITH_BORDERS) * sizeof(double));
+  // Question 11 : Taille locale de la matrice
+  // local_height = nombre de lignes intérieures de ce processus
+  // + 2 lignes fantômes (nord et sud) → local_height + 2 lignes au total
+  int local_height = local_dim(rank, nb_proc);
+  int local_height_with_ghosts = local_height + 2;
+
+  // Allocation des matrices locales (lignes fantômes incluses)
+  Temperature = (double **)malloc(local_height_with_ghosts * sizeof(double *));
+  Temperature_previous = (double **)malloc(local_height_with_ghosts * sizeof(double *));
+  for (i = 0; i < local_height_with_ghosts; i++) {
+    Temperature[i] = (double *)malloc(WIDTH_WITH_BORDERS * sizeof(double));
+    Temperature_previous[i] = (double *)malloc(WIDTH_WITH_BORDERS * sizeof(double));
   }
 
-  start_time = clock();
+  double start_time = MPI_Wtime(); // MPI_Wtime est plus adapté que clock() en parallèle
 
-  initialize(Temperature_previous);
+  initialize(Temperature_previous, local_height, rank, nb_proc);
 
-  compute(Temperature, Temperature_previous, &iteration, &worst_dt);
+  compute(Temperature, Temperature_previous, &iteration, &worst_dt, local_height);
 
-  end_time = clock();
-  execution_time = (double)(end_time - start_time) / CLOCKS_PER_SEC;
+  double end_time = MPI_Wtime();
 
-  save_matrix(Temperature_previous);
+  save_matrix(Temperature_previous, local_height);
 
-  printf("\nMax error at iteration %d was %f\n", iteration - 1, worst_dt);
-  // printf("Total time was %f seconds.\n",
-  // elapsed_time.tv_sec+elapsed_time.tv_usec);
-  printf("\nTemps d'execution : %.6f secondes\n", execution_time);
+  if (rank == 0) {
+    printf("\nMax error at iteration %d was %f\n", iteration - 1, worst_dt);
+    printf("\nTemps d'execution : %.6f secondes\n", end_time - start_time);
+  }
 
-  // Question 1 : et ne pas oublier de désallouer les matrices !
-  for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
+  // Désallocation
+  for (i = 0; i < local_height_with_ghosts; i++) {
     free(Temperature[i]);
     free(Temperature_previous[i]);
   }
@@ -82,19 +94,35 @@ int main() {
   return 0;
 }
 
-void initialize(double **Temperature_previous) {
+void initialize(double **Temperature_previous, int local_height, int rank, int nb_proc) {
 
   int i, j;
-  // Question 2 : Initialisation des conditions aux bords et de la condition
+  int local_height_with_ghosts = local_height + 2;
 
-  // Pour les bords, on initialise à INITIAL_TEMPERATURE_BORDER, et pour les
-  // points intérieurs à INITIAL_TEMPERATURE
-  for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
+  // Calcule le décalage global de ce processus (quelle ligne globale correspond
+  // à ma première ligne locale ?)
+  int offset = 0;
+  for (i = 0; i < rank; i++) {
+    offset += local_dim(i, nb_proc);
+  }
+
+  for (i = 0; i < local_height_with_ghosts; i++) {
+    int global_i = offset + i; // indice global correspondant à la ligne locale i
     for (j = 0; j < WIDTH_WITH_BORDERS; j++) {
-      if (i == 0 || i == HEIGHT_WITH_BORDERS - 1 || j == 0 ||
-          j == WIDTH_WITH_BORDERS - 1) {
+      // Bord gauche, bord droit
+      if (j == 0 || j == WIDTH_WITH_BORDERS - 1) {
         Temperature_previous[i][j] = INITIAL_TEMPERATURE_BORDER;
-      } else {
+      }
+      // Bord nord global (première ligne de toute la plaque)
+      else if (global_i == 0) {
+        Temperature_previous[i][j] = INITIAL_TEMPERATURE_BORDER;
+      }
+      // Bord sud global (dernière ligne de toute la plaque)
+      else if (global_i == HEIGHT_WITH_BORDERS - 1) {
+        Temperature_previous[i][j] = INITIAL_TEMPERATURE_BORDER;
+      }
+      // Points intérieurs
+      else {
         Temperature_previous[i][j] = INITIAL_TEMPERATURE;
       }
     }
@@ -102,21 +130,17 @@ void initialize(double **Temperature_previous) {
 }
 
 void compute(double **Temperature, double **Temperature_previous,
-             int *iteration, double *worst_dt) {
+             int *iteration, double *worst_dt, int local_height) {
 
   double dt;
   int i, j;
+  int local_height_with_ghosts = local_height + 2;
 
   *worst_dt = TOLERANCE + 1.0;
 
   while (*worst_dt > TOLERANCE && *iteration < 1000) {
 
-    // Question 3 : Calcul de la nouvelle température à l'aide de la
-    // discrétisation du laplacien
-
-    // On applique simplement la formule de la discrétisation du laplacien pour
-    // chaque point intérieur
-    for (i = 1; i < HEIGHT_WITH_BORDERS - 1; i++) {
+    for (i = 1; i < local_height_with_ghosts - 1; i++) {
       for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
         Temperature[i][j] =
             0.25 *
@@ -125,22 +149,15 @@ void compute(double **Temperature, double **Temperature_previous,
       }
     }
 
-    // Question 4 : Calcul du critère d'arrêt et mise à jour des températures
     *worst_dt = 0.0;
-
-    // On calcule la différence maximale entre les températures actuelles et
-    // précédentes pour déterminer si on a atteint la tolérance
-    for (i = 1; i < HEIGHT_WITH_BORDERS - 1; i++) {
+    for (i = 1; i < local_height_with_ghosts - 1; i++) {
       for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
         dt = fabs(Temperature[i][j] - Temperature_previous[i][j]);
-        if (dt > *worst_dt) {
-          *worst_dt = dt;
-        }
+        if (dt > *worst_dt) *worst_dt = dt;
       }
     }
 
-    // On met à jour les températures précédentes pour la prochaine itération
-    for (i = 1; i < HEIGHT_WITH_BORDERS - 1; i++) {
+    for (i = 1; i < local_height_with_ghosts - 1; i++) {
       for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
         Temperature_previous[i][j] = Temperature[i][j];
       }
@@ -150,17 +167,17 @@ void compute(double **Temperature, double **Temperature_previous,
   }
 }
 
-void save_matrix(double **Temperature_previous) {
+void save_matrix(double **Temperature_previous, int local_height) {
 
   int i, j;
   FILE *file = fopen("temperature.txt", "w");
+  int local_height_with_ghosts = local_height + 2;
 
-  for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
+  for (i = 0; i < local_height_with_ghosts; i++) {
     for (j = 0; j < WIDTH_WITH_BORDERS; j++) {
       fprintf(file, "%lf ", Temperature_previous[i][j]);
     }
     fprintf(file, "\n");
   }
-
   fclose(file);
 }
