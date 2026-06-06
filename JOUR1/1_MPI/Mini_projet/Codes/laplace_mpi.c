@@ -51,6 +51,11 @@ int main() {
   int voisin_nord, voisin_sud;
   MPI_Cart_shift(comm_cart, 0, 1, &voisin_nord, &voisin_sud);
 
+  // Question 12 : Type dérivé représentant une ligne de la matrice
+  MPI_Datatype ligne_type;
+  MPI_Type_contiguous(WIDTH_WITH_BORDERS, MPI_DOUBLE, &ligne_type);
+  MPI_Type_commit(&ligne_type); // obligatoire avant toute utilisation
+
   // Question 11 : Taille locale de la matrice
   // local_height = nombre de lignes intérieures de ce processus
   // + 2 lignes fantômes (nord et sud) → local_height + 2 lignes au total
@@ -87,6 +92,9 @@ int main() {
   }
   free(Temperature);
   free(Temperature_previous);
+
+  // Question 12 : Libération du type dérivé
+  MPI_Type_free(&ligne_type);
 
   // Question 7 : Finalisation MPI
   MPI_Finalize();
