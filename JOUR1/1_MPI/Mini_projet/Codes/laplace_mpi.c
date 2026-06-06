@@ -21,8 +21,13 @@ int local_dim(int rank, int nb_proc) {
 }
 
 void initialize(double **Temperature_previous, int local_height, int rank, int nb_proc);
+void comm_mpi(double **Temperature_previous, int local_height,
+              int voisin_nord, int voisin_sud,
+              MPI_Datatype ligne_type, MPI_Comm comm_cart);
 void compute(double **Temperature, double **Temperature_previous,
-             int *iteration, double *worst_dt, int local_height);
+             int *iteration, double *worst_dt, int local_height,
+             int voisin_nord, int voisin_sud,
+             MPI_Datatype ligne_type, MPI_Comm comm_cart);
 void save_matrix(double **Temperature_previous, int local_height);
 
 int main() {
@@ -74,7 +79,8 @@ int main() {
 
   initialize(Temperature_previous, local_height, rank, nb_proc);
 
-  compute(Temperature, Temperature_previous, &iteration, &worst_dt, local_height);
+  compute(Temperature, Temperature_previous, &iteration, &worst_dt, local_height,
+           voisin_nord, voisin_sud, ligne_type, comm_cart);
 
   double end_time = MPI_Wtime();
 
@@ -137,8 +143,36 @@ void initialize(double **Temperature_previous, int local_height, int rank, int n
   }
 }
 
+void comm_mpi(double **Temperature_previous, int local_height,
+              int voisin_nord, int voisin_sud,
+              MPI_Datatype ligne_type, MPI_Comm comm_cart) {
+
+  MPI_Status status;
+  int local_height_with_ghosts = local_height + 2;
+
+  // Échange avec le voisin NORD :
+  // → j'envoie ma première ligne réelle (indice 1)
+  // ← je reçois dans mon fantôme nord (indice 0)
+  MPI_Sendrecv(Temperature_previous[1],                    // ce que j'envoie
+               1, ligne_type, voisin_nord, 0,              // vers le nord
+               Temperature_previous[0],                    // où je reçois
+               1, ligne_type, voisin_nord, 0,              // depuis le nord
+               comm_cart, &status);
+
+  // Échange avec le voisin SUD :
+  // → j'envoie ma dernière ligne réelle (indice local_height)
+  // ← je reçois dans mon fantôme sud (indice local_height+1)
+  MPI_Sendrecv(Temperature_previous[local_height],         // ce que j'envoie
+               1, ligne_type, voisin_sud, 0,               // vers le sud
+               Temperature_previous[local_height_with_ghosts - 1], // où je reçois
+               1, ligne_type, voisin_sud, 0,               // depuis le sud
+               comm_cart, &status);
+}
+
 void compute(double **Temperature, double **Temperature_previous,
-             int *iteration, double *worst_dt, int local_height) {
+             int *iteration, double *worst_dt, int local_height,
+             int voisin_nord, int voisin_sud,
+             MPI_Datatype ligne_type, MPI_Comm comm_cart) {
 
   double dt;
   int i, j;
@@ -147,6 +181,10 @@ void compute(double **Temperature, double **Temperature_previous,
   *worst_dt = TOLERANCE + 1.0;
 
   while (*worst_dt > TOLERANCE && *iteration < 1000) {
+
+    // Question 13 : échange des lignes fantômes avant le calcul
+    comm_mpi(Temperature_previous, local_height,
+             voisin_nord, voisin_sud, ligne_type, comm_cart);
 
     for (i = 1; i < local_height_with_ghosts - 1; i++) {
       for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
@@ -157,13 +195,17 @@ void compute(double **Temperature, double **Temperature_previous,
       }
     }
 
-    *worst_dt = 0.0;
+    // Calcul du worst_dt LOCAL (sur la bande de ce processus)
+    double worst_dt_local = 0.0;
     for (i = 1; i < local_height_with_ghosts - 1; i++) {
       for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
         dt = fabs(Temperature[i][j] - Temperature_previous[i][j]);
-        if (dt > *worst_dt) *worst_dt = dt;
+        if (dt > worst_dt_local) worst_dt_local = dt;
       }
     }
+
+    // Question 14 : réduction globale → tous les processus obtiennent le max
+    MPI_Allreduce(&worst_dt_local, worst_dt, 1, MPI_DOUBLE, MPI_MAX, comm_cart);
 
     for (i = 1; i < local_height_with_ghosts - 1; i++) {
       for (j = 1; j < WIDTH_WITH_BORDERS - 1; j++) {
