@@ -220,7 +220,7 @@ void compute(double **Temperature, double **Temperature_previous,
 void save_matrix(double **Temperature_previous, int local_height) {
 
   int i, j;
-  FILE *file = fopen("temperature.txt", "w");
+  FILE *file = fopen("out/temperature_mpi.txt", "w");
   int local_height_with_ghosts = local_height + 2;
 
   for (i = 0; i < local_height_with_ghosts; i++) {

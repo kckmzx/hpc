@@ -134,7 +134,7 @@ void compute(double **Temperature, double **Temperature_previous,
 void save_matrix(double **Temperature_previous) {
 
   int i, j;
-  FILE *file = fopen("temperature.txt", "w");
+  FILE *file = fopen("out/temperature_seq.txt", "w");
 
   for (i = 0; i < HEIGHT_WITH_BORDERS; i++) {
     for (j = 0; j < WIDTH_WITH_BORDERS; j++) {
