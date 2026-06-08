@@ -1,180 +1,199 @@
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
-from matplotlib.widgets import Slider, Button, RadioButtons
-import sys
-import os
+import matplotlib.animation as animation
+from matplotlib.widgets import Slider, Button
 
-# --- Chargement des données ---
-def load_temperature(filepath):
-    return np.loadtxt(filepath)
-
-def try_load(path):
-    try:
-        return load_temperature(path)
-    except Exception as e:
-        return None
-
-# Cherche les fichiers disponibles
-files = {
-    "temperature.txt": "Résultat courant",
-    "temperature_seq.txt": "Séquentiel",
-}
-available = {k: v for k, v in files.items() if os.path.exists(k)}
-
-if not available:
-    print("Aucun fichier temperature.txt trouvé. Génération de données synthétiques...")
-    N = 52
+# --- Simulation ---
+def simulate(N=52, max_iter=999, tolerance=1e-6, save_every=5):
     T = np.zeros((N, N))
     T[0, :] = T[-1, :] = T[:, 0] = T[:, -1] = 100.0
-    for _ in range(500):
-        T[1:-1, 1:-1] = 0.25 * (T[2:, 1:-1] + T[:-2, 1:-1] + T[1:-1, 2:] + T[1:-1, :-2])
-    available = {"synthetic": "Données synthétiques"}
-    data_store = {"synthetic": T}
-else:
-    data_store = {k: load_temperature(k) for k in available}
+    Tn = T.copy()
+    snapshots, iterations, t_centers, worst_dts = [T.copy()], [0], [0.0], [100.0]
 
-current_key = list(available.keys())[0]
-data = data_store[current_key]
+    for it in range(1, max_iter + 1):
+        Tn[1:-1, 1:-1] = 0.25 * (
+            T[2:, 1:-1] + T[:-2, 1:-1] +
+            T[1:-1, 2:] + T[1:-1, :-2]
+        )
+        worst_dt = np.max(np.abs(Tn[1:-1, 1:-1] - T[1:-1, 1:-1]))
+        T[1:-1, 1:-1] = Tn[1:-1, 1:-1]
 
-# --- Figure ---
-fig = plt.figure(figsize=(12, 7))
-fig.suptitle("Visualisation interactive — Équation de Laplace", fontsize=14, fontweight='bold')
+        if it % save_every == 0 or worst_dt < tolerance:
+            snapshots.append(T.copy())
+            iterations.append(it)
+            t_centers.append(T[N//2, N//2])
+            worst_dts.append(worst_dt)
+        if worst_dt < tolerance:
+            break
 
-ax_main  = fig.add_axes([0.05, 0.15, 0.45, 0.75])
-ax_hline = fig.add_axes([0.55, 0.55, 0.40, 0.30])
-ax_vline = fig.add_axes([0.55, 0.15, 0.40, 0.30])
+    return snapshots, iterations, np.array(t_centers), np.array(worst_dts)
 
-colormaps = ['hot', 'plasma', 'inferno', 'coolwarm', 'jet']
-current_cmap = [colormaps[0]]
+print("Simulation en cours...")
+snapshots, iterations, t_centers, worst_dts = simulate()
+n_frames = len(snapshots)
+N = snapshots[0].shape[0]
+mid = N // 2
+print(f"{n_frames} frames, convergence à l'itération {iterations[-1]}")
 
-# --- Affichage principal ---
-im = ax_main.imshow(data, cmap=current_cmap[0], origin='upper',
-                    vmin=0, vmax=100, interpolation='bilinear')
-cbar = fig.colorbar(im, ax=ax_main, label='Température (°C)')
-ax_main.set_title(available[current_key])
-ax_main.set_xlabel("x")
-ax_main.set_ylabel("y")
+# --- Layout ---
+fig = plt.figure(figsize=(14, 8))
+fig.suptitle("Évolution temporelle — Équation de Laplace", fontsize=13, fontweight='bold')
 
-N_rows, N_cols = data.shape
-hline_idx = [N_rows // 2]
-vline_idx = [N_cols // 2]
+ax_map   = fig.add_axes([0.04, 0.22, 0.35, 0.68])   # heatmap
+ax_hplot = fig.add_axes([0.44, 0.57, 0.53, 0.31])   # coupe H
+ax_vplot = fig.add_axes([0.44, 0.22, 0.53, 0.27])   # coupe V
+ax_conv  = fig.add_axes([0.04, 0.00, 0.93, 0.14])   # convergence (bas)
 
-hline_marker = ax_main.axhline(hline_idx[0], color='cyan', linewidth=1.5, linestyle='--', label='Coupe H')
-vline_marker = ax_main.axvline(vline_idx[0], color='lime',  linewidth=1.5, linestyle='--', label='Coupe V')
-ax_main.legend(fontsize=8, loc='lower right')
-
-# Point interactif
-dot, = ax_main.plot([], [], 'wo', markersize=6)
-annot = ax_main.annotate("", xy=(0,0), xytext=(10,10), textcoords="offset points",
-                          bbox=dict(boxstyle="round", fc="black", alpha=0.6),
-                          color='white', fontsize=8)
-annot.set_visible(False)
+# --- Heatmap ---
+im = ax_map.imshow(snapshots[0], cmap='hot', origin='upper',
+                   vmin=0, vmax=100, interpolation='bilinear', animated=True)
+fig.colorbar(im, ax=ax_map, label='T (°C)', fraction=0.046)
+title_map = ax_map.set_title("Itération 0")
+ax_map.set_xlabel("x"); ax_map.set_ylabel("y")
+ax_map.axhline(mid, color='cyan', linewidth=1, linestyle='--', alpha=0.6)
+ax_map.axvline(mid, color='lime', linewidth=1, linestyle='--', alpha=0.6)
 
 # --- Coupes ---
-hline_plot, = ax_hline.plot(data[hline_idx[0], :], color='cyan', linewidth=1.5)
-ax_hline.set_xlim(0, N_cols - 1)
-ax_hline.set_ylim(0, 105)
-ax_hline.set_title(f"Coupe horizontale — ligne {hline_idx[0]}", fontsize=9)
-ax_hline.set_ylabel("T (°C)")
-ax_hline.grid(True, alpha=0.3)
-ax_hline.axhline(100, color='red', linewidth=0.8, linestyle=':')
+hplot, = ax_hplot.plot(snapshots[0][mid, :], color='cyan', linewidth=1.5)
+ax_hplot.set_xlim(0, N-1); ax_hplot.set_ylim(-2, 105)
+ax_hplot.set_ylabel("T (°C)"); ax_hplot.grid(True, alpha=0.3)
+ax_hplot.axhline(100, color='red', linewidth=0.7, linestyle=':')
+ax_hplot.set_xticklabels([])
+title_hplot = ax_hplot.set_title(f"Coupe H — ligne {mid}  |  T_centre = 0.00°C", fontsize=9)
 
-vline_plot, = ax_vline.plot(data[:, vline_idx[0]], color='lime', linewidth=1.5)
-ax_vline.set_xlim(0, N_rows - 1)
-ax_vline.set_ylim(0, 105)
-ax_vline.set_title(f"Coupe verticale — colonne {vline_idx[0]}", fontsize=9)
-ax_vline.set_ylabel("T (°C)")
-ax_vline.set_xlabel("indice")
-ax_vline.grid(True, alpha=0.3)
-ax_vline.axhline(100, color='red', linewidth=0.8, linestyle=':')
+vplot, = ax_vplot.plot(snapshots[0][:, mid], color='lime', linewidth=1.5)
+ax_vplot.set_xlim(0, N-1); ax_vplot.set_ylim(-2, 105)
+ax_vplot.set_ylabel("T (°C)"); ax_vplot.set_xlabel("indice"); ax_vplot.grid(True, alpha=0.3)
+ax_vplot.axhline(100, color='red', linewidth=0.7, linestyle=':')
+ax_vplot.set_title(f"Coupe V — colonne {mid}", fontsize=9)
 
-# --- Slider coupe H ---
-ax_sl_h = fig.add_axes([0.05, 0.07, 0.20, 0.03])
-sl_h = Slider(ax_sl_h, 'Ligne', 0, N_rows - 1, valinit=hline_idx[0], valstep=1, color='cyan')
+# --- Graphe convergence ---
+# Courbe complète en gris clair (référence)
+ax_conv.plot(iterations, t_centers, color='0.75', linewidth=1.2, zorder=1)
+ax_conv.set_xlim(iterations[0], iterations[-1])
+ax_conv.set_ylim(-2, 105)
+ax_conv.set_xlabel("Itération"); ax_conv.set_ylabel("T_centre (°C)")
+ax_conv.set_title("Évolution de la température au centre de la plaque", fontsize=9)
+ax_conv.axhline(100, color='red', linewidth=0.7, linestyle=':', label='100°C (bords)')
+ax_conv.grid(True, alpha=0.3)
+ax_conv.legend(fontsize=8, loc='lower right')
 
-# --- Slider coupe V ---
-ax_sl_v = fig.add_axes([0.30, 0.07, 0.20, 0.03])
-sl_v = Slider(ax_sl_v, 'Colonne', 0, N_cols - 1, valinit=vline_idx[0], valstep=1, color='lime')
+# Courbe animée en orange (ce qui a été parcouru)
+conv_line, = ax_conv.plot([], [], color='orange', linewidth=2, zorder=2)
+# Curseur vertical
+conv_cursor = ax_conv.axvline(iterations[0], color='white', linewidth=1.5, linestyle='--', zorder=3)
+# Point courant
+conv_dot, = ax_conv.plot([], [], 'o', color='orange', markersize=6, zorder=4)
 
-# --- Bouton colormap ---
-ax_btn = fig.add_axes([0.56, 0.07, 0.12, 0.05])
-btn_cmap = Button(ax_btn, 'Colormap ▶', color='0.85')
+# --- Survol ---
+annot = ax_map.annotate("", xy=(0,0), xytext=(10,10), textcoords="offset points",
+                         bbox=dict(boxstyle="round", fc="black", alpha=0.65),
+                         color='white', fontsize=8)
+annot.set_visible(False)
+dot, = ax_map.plot([], [], 'wo', markersize=5)
 
-def next_cmap(event):
-    idx = (colormaps.index(current_cmap[0]) + 1) % len(colormaps)
-    current_cmap[0] = colormaps[idx]
-    im.set_cmap(current_cmap[0])
-    btn_cmap.label.set_text(f'{current_cmap[0]} ▶')
+# --- Widgets ---
+ax_sl   = fig.add_axes([0.04, 0.17, 0.60, 0.025])
+ax_play = fig.add_axes([0.67, 0.155, 0.07, 0.05])
+ax_slow = fig.add_axes([0.75, 0.155, 0.07, 0.05])
+ax_fast = fig.add_axes([0.83, 0.155, 0.07, 0.05])
+ax_rst  = fig.add_axes([0.91, 0.155, 0.07, 0.05])
+
+sl      = Slider(ax_sl,   'Frame', 0, n_frames-1, valinit=0, valstep=1, color='orange')
+btn_pl  = Button(ax_play, '▶ Play',  color='0.85')
+btn_sl  = Button(ax_slow, '🐢 Slow', color='0.85')
+btn_fs  = Button(ax_fast, '🐇 Fast', color='0.85')
+btn_rs  = Button(ax_rst,  '↺ Reset', color='0.85')
+
+state = {'playing': False, 'interval': 80, 'frame': 0}
+ani_ref = [None]
+
+# --- Draw ---
+def draw_frame(idx):
+    idx = max(0, min(int(idx), n_frames - 1))
+    state['frame'] = idx
+    snap = snapshots[idx]
+
+    im.set_data(snap)
+    hplot.set_ydata(snap[mid, :])
+    vplot.set_ydata(snap[:, mid])
+
+    it = iterations[idx]
+    tc = t_centers[idx]
+    title_map.set_text(f"Itération {it}")
+    title_hplot.set_text(f"Coupe H — ligne {mid}  |  T_centre = {tc:.2f}°C")
+
+    # Convergence : courbe parcourue + curseur + point
+    conv_line.set_data(iterations[:idx+1], t_centers[:idx+1])
+    conv_cursor.set_xdata([it, it])
+    conv_dot.set_data([it], [tc])
+
+    sl.set_val(idx)
     fig.canvas.draw_idle()
 
-btn_cmap.on_clicked(next_cmap)
+def on_slider(val):
+    if not state['playing']:
+        draw_frame(int(val))
 
-# --- Bouton diff (si 2 fichiers dispo) ---
-if len(data_store) >= 2:
-    ax_btn2 = fig.add_axes([0.70, 0.07, 0.12, 0.05])
-    btn_diff = Button(ax_btn2, 'Afficher diff', color='0.85')
-    showing_diff = [False]
+sl.on_changed(on_slider)
 
-    def toggle_diff(event):
-        keys = list(data_store.keys())
-        if not showing_diff[0]:
-            d1, d2 = data_store[keys[0]], data_store[keys[1]]
-            if d1.shape == d2.shape:
-                diff = np.abs(d1 - d2)
-                im.set_data(diff)
-                im.set_clim(0, diff.max() or 1e-10)
-                ax_main.set_title("Différence absolue |seq - mpi|")
-                showing_diff[0] = True
-                btn_diff.label.set_text('Résultat normal')
-        else:
-            im.set_data(data)
-            im.set_clim(0, 100)
-            ax_main.set_title(available[current_key])
-            showing_diff[0] = False
-            btn_diff.label.set_text('Afficher diff')
-        fig.canvas.draw_idle()
-
-    btn_diff.on_clicked(toggle_diff)
-
-# --- Callbacks sliders ---
-def update_h(val):
-    i = int(sl_h.val)
-    hline_idx[0] = i
-    hline_marker.set_ydata([i, i])
-    hline_plot.set_ydata(data[i, :])
-    ax_hline.set_title(f"Coupe horizontale — ligne {i}", fontsize=9)
-    fig.canvas.draw_idle()
-
-def update_v(val):
-    j = int(sl_v.val)
-    vline_idx[0] = j
-    vline_marker.set_xdata([j, j])
-    vline_plot.set_ydata(data[:, j])
-    ax_vline.set_title(f"Coupe verticale — colonne {j}", fontsize=9)
-    fig.canvas.draw_idle()
-
-sl_h.on_changed(update_h)
-sl_v.on_changed(update_v)
-
-# --- Souris : affiche température au survol ---
-def on_move(event):
-    if event.inaxes != ax_main:
-        annot.set_visible(False)
-        dot.set_data([], [])
-        fig.canvas.draw_idle()
+def step(_):
+    if not state['playing']:
         return
+    nxt = state['frame'] + 1
+    if nxt >= n_frames:
+        state['playing'] = False
+        btn_pl.label.set_text('▶ Play')
+        return
+    draw_frame(nxt)
+
+def toggle_play(event):
+    state['playing'] = not state['playing']
+    if state['playing']:
+        btn_pl.label.set_text('⏸ Pause')
+        ani_ref[0] = animation.FuncAnimation(
+            fig, step, interval=state['interval'], cache_frame_data=False)
+    else:
+        btn_pl.label.set_text('▶ Play')
+        if ani_ref[0]:
+            ani_ref[0].event_source.stop()
+            ani_ref[0] = None
+
+def slower(event):
+    state['interval'] = min(state['interval'] + 40, 500)
+    if ani_ref[0]: ani_ref[0].event_source.interval = state['interval']
+
+def faster(event):
+    state['interval'] = max(state['interval'] - 30, 20)
+    if ani_ref[0]: ani_ref[0].event_source.interval = state['interval']
+
+def restart(event):
+    state['playing'] = False
+    btn_pl.label.set_text('▶ Play')
+    if ani_ref[0]:
+        ani_ref[0].event_source.stop()
+        ani_ref[0] = None
+    draw_frame(0)
+
+btn_pl.on_clicked(toggle_play)
+btn_sl.on_clicked(slower)
+btn_fs.on_clicked(faster)
+btn_rs.on_clicked(restart)
+
+def on_move(event):
+    if event.inaxes != ax_map:
+        annot.set_visible(False); dot.set_data([], [])
+        fig.canvas.draw_idle(); return
     j, i = int(event.xdata + 0.5), int(event.ydata + 0.5)
-    if 0 <= i < N_rows and 0 <= j < N_cols:
-        T_val = data[i, j]
+    snap = snapshots[state['frame']]
+    if 0 <= i < N and 0 <= j < N:
         dot.set_data([j], [i])
         annot.xy = (j, i)
-        annot.set_text(f"({i},{j})\n{T_val:.2f}°C")
+        annot.set_text(f"({i},{j})\n{snap[i,j]:.2f}°C")
         annot.set_visible(True)
     fig.canvas.draw_idle()
 
 fig.canvas.mpl_connect('motion_notify_event', on_move)
 
-plt.savefig('laplace_preview.png', dpi=100, bbox_inches='tight')
+draw_frame(0)
 plt.show()
-print("Fenêtre interactive ouverte.")
