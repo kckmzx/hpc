@@ -28,7 +28,7 @@ void compute(double **Temperature, double **Temperature_previous,
              int *iteration, double *worst_dt, int local_height,
              int voisin_nord, int voisin_sud,
              MPI_Datatype ligne_type, MPI_Comm comm_cart);
-void save_matrix(double **Temperature_previous, int local_height);
+void save_matrix(double **Temperature_previous, int local_height, int rank, int nb_proc);
 
 int main() {
 
@@ -84,7 +84,7 @@ int main() {
 
   double end_time = MPI_Wtime();
 
-  save_matrix(Temperature_previous, local_height);
+  save_matrix(Temperature_previous, local_height, rank, nb_proc);
 
   if (rank == 0) {
     printf("\nMax error at iteration %d was %f\n", iteration - 1, worst_dt);
@@ -217,17 +217,65 @@ void compute(double **Temperature, double **Temperature_previous,
   }
 }
 
-void save_matrix(double **Temperature_previous, int local_height) {
+void save_matrix(double **Temperature_previous, int local_height, int rank, int nb_proc) {
+    int i;
+    MPI_File fh;
+    MPI_Status status;
 
-  int i, j;
-  FILE *file = fopen("out/temperature_mpi.txt", "w");
-  int local_height_with_ghosts = local_height + 2;
-
-  for (i = 0; i < local_height_with_ghosts; i++) {
-    for (j = 0; j < WIDTH_WITH_BORDERS; j++) {
-      fprintf(file, "%lf ", Temperature_previous[i][j]);
+    // 1. Calculer le nombre de lignes globales qui précèdent ce processus
+    int global_line_offset = 0;
+    for (i = 0; i < rank; i++) {
+        global_line_offset += local_dim(i, nb_proc);
     }
-    fprintf(file, "\n");
-  }
-  fclose(file);
+
+    // Si on veut inclure le bord global Nord (ligne 0 globale), le processus 0 s'en charge.
+    // Pour simplifier l'alignement et correspondre à la taille globale brute (HEIGHT_WITH_BORDERS),
+    // chaque processus écrit ses lignes locales réelles.
+    // L'indice local commence à 1 (pour sauter le fantôme nord) et va jusqu'à local_height.
+    
+    // Taille d'une ligne en octets
+    MPI_Offset line_size = WIDTH_WITH_BORDERS * sizeof(double);
+    
+    // Position de départ de ce processus dans le fichier (en octets)
+    // On ajoute +1 au décalage de lignes pour laisser la place au bord Nord global (écrit par le Proc 0)
+    MPI_Offset my_offset = (global_line_offset + 1) * line_size;
+    
+    // Cas particulier : Le Processus 0 doit aussi écrire la toute première ligne (le bord Nord global)
+    // Et le dernier processus doit écrire la toute dernière ligne (le bord Sud global)
+    
+    // Ouvrir le fichier de manière collective (tous les processus ouvrent le même fichier)
+    // MPI_MODE_CREATE : crée le fichier s'il n'existe pas
+    // MPI_MODE_WRONLY : ouverture en écriture seule
+    MPI_File_open(MPI_COMM_WORLD, "out/temperature_mpi.bin", 
+                  MPI_MODE_CREATE | MPI_MODE_WRONLY, 
+                  MPI_INFO_NULL, &fh);
+
+    // Écriture des lignes intérieures réelles du processus
+    for (i = 1; i <= local_height; i++) {
+        // Calcul de la position précise pour la ligne i
+        MPI_Offset current_line_offset = my_offset + (i - 1) * line_size;
+        
+        // On positionne la vue ou le pointeur de fichier
+        MPI_File_seek(fh, current_line_offset, MPI_SEEK_SET);
+        
+        // Écriture collective / individuelle de la ligne (sans le formatage texte lent)
+        MPI_File_write(fh, Temperature_previous[i], WIDTH_WITH_BORDERS, MPI_DOUBLE, &status);
+    }
+
+    // Le processus 0 écrit la ligne de bordure Nord globale au tout début (offset 0)
+    if (rank == 0) {
+        MPI_File_seek(fh, 0, MPI_SEEK_SET);
+        MPI_File_write(fh, Temperature_previous[0], WIDTH_WITH_BORDERS, MPI_DOUBLE, &status);
+    }
+
+    // Le dernier processus écrit la ligne de bordure Sud globale à la toute fin
+    if (rank == nb_proc - 1) {
+        int local_height_with_ghosts = local_height + 2;
+        MPI_Offset total_lines = HEIGHT_WITH_BORDERS;
+        MPI_File_seek(fh, (total_lines - 1) * line_size, MPI_SEEK_SET);
+        MPI_File_write(fh, Temperature_previous[local_height_with_ghosts - 1], WIDTH_WITH_BORDERS, MPI_DOUBLE, &status);
+    }
+
+    // Fermeture du fichier
+    MPI_File_close(&fh);
 }
