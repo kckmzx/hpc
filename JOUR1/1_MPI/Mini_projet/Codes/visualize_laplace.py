@@ -1,66 +1,39 @@
-#!/usr/bin/env python3
-
-"""Visualisation de la solution finale du mini-projet de Laplace."""
-
-from __future__ import annotations
-
-import argparse
-from pathlib import Path
-
+import os
 import matplotlib.pyplot as plt
 import numpy as np
 
+# Chemins du fichier de données
+file_path = "out/temperature_seq.txt"
 
-def load_temperature_matrix(path: Path) -> np.ndarray:
-    if not path.exists():
-        raise FileNotFoundError(f"Fichier introuvable: {path}")
-    matrix = np.loadtxt(path)
-    if matrix.ndim != 2:
-        raise ValueError(f"Format inattendu dans {path}: matrice 2D attendue")
-    return matrix
-
-
-def plot_temperature(matrix: np.ndarray, output: Path | None = None) -> None:
-    fig, ax = plt.subplots(figsize=(7, 6), constrained_layout=True)
-    image = ax.imshow(matrix, origin="lower", cmap="inferno", interpolation="nearest")
-    ax.set_title("Distribution finale de température")
-    ax.set_xlabel("Indice x")
-    ax.set_ylabel("Indice y")
-    fig.colorbar(image, ax=ax, label="Température")
-
-    if output is None:
-        plt.show()
-    else:
-        fig.savefig(output, dpi=150)
-        print(f"Figure sauvegardée dans {output}")
-
-
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Affiche la matrice de température générée par laplace_seq."
+# Vérification de l'existence du fichier
+if not os.path.exists(file_path):
+    print(
+        f"Erreur : Le fichier '{file_path}' n'a pas été trouvé."
+        "\nAssurez-vous d'avoir exécuté votre code C et créé le dossier 'out/'."
     )
-    parser.add_argument(
-        "input",
-        nargs="?",
-        default="temperature.txt",
-        help="Fichier texte produit par le solveur C (défaut: temperature.txt)",
-    )
-    parser.add_argument(
-        "--output",
-        type=str,
-        default=None,
-        help="Chemin d'enregistrement optionnel de la figure (PNG, PDF, etc.)",
-    )
-    return parser.parse_args()
+    exit()
 
+# Chargement de la matrice de température
+# Le fichier contient des lignes de valeurs séparées par des espaces
+temperature_matrix = np.loadtxt(file_path)
 
-def main() -> None:
-    args = parse_args()
-    temperature_file = Path(args.input)
-    output_file = Path(args.output) if args.output else None
-    matrix = load_temperature_matrix(temperature_file)
-    plot_temperature(matrix, output_file)
+# Configuration de la figure d'affichage
+plt.figure(figsize=(8, 6))
 
+# Création de la carte de chaleur (Heatmap)
+# cmap='hot' est idéal pour la température (du noir/rouge vers le jaune/blanc)
+# origin='upper' correspond à l'indexation de la matrice C (ligne 0 en haut)
+img = plt.imshow(temperature_matrix, cmap="hot", origin="upper")
 
-if __name__ == "__main__":
-    main()
+# Ajout d'une barre de légende pour les températures
+cbar = plt.colorbar(img)
+cbar.set_label("Température (°C)", fontsize=12)
+
+# Titres et étiquettes des axes
+plt.title("Laplace séquentiel", fontsize=14)
+plt.xlabel("Largeur (X)", fontsize=12)
+plt.ylabel("Hauteur (Y)", fontsize=12)
+
+# Optimisation de la disposition et affichage
+plt.tight_layout()
+plt.show()

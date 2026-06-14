@@ -28,6 +28,17 @@ def simulate(N=52, max_iter=999, tolerance=1e-6, save_every=5):
 
     return snapshots, iterations, np.array(t_centers), np.array(worst_dts)
 
+# Tente de lire le fichier binaire MPI s'il existe
+import os
+mpi_bin = "temperature_mpi.bin"
+data_from_file = None
+if os.path.exists(mpi_bin):
+    raw = np.fromfile(mpi_bin, dtype=np.float64)
+    side = int(round(len(raw) ** 0.5))
+    if side * side == len(raw):
+        data_from_file = raw.reshape((side, side))
+        print(f"Fichier MPI chargé : {mpi_bin} ({side}x{side})")
+
 print("Simulation en cours...")
 snapshots, iterations, t_centers, worst_dts = simulate()
 n_frames = len(snapshots)
@@ -194,6 +205,13 @@ def on_move(event):
     fig.canvas.draw_idle()
 
 fig.canvas.mpl_connect('motion_notify_event', on_move)
+
+# Superpose les données MPI si disponibles
+if data_from_file is not None:
+    ax_mpi = fig.add_axes([0.04, 0.22, 0.17, 0.34])
+    ax_mpi.imshow(data_from_file, cmap='hot', origin='upper', vmin=0, vmax=100)
+    ax_mpi.set_title("Résultat MPI\n(fichier binaire)", fontsize=8)
+    ax_mpi.set_xticks([]); ax_mpi.set_yticks([])
 
 draw_frame(0)
 plt.show()
